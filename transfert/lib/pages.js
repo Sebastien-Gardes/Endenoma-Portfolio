@@ -15,6 +15,12 @@ function dateFr(ms) {
   return new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' });
 }
 
+/* « Rushes/Jour 1/A001.mov » : le dossier en discret, le nom en clair. */
+function nomAffiche(chemin) {
+  const i = chemin.lastIndexOf('/');
+  return i < 0 ? esc(chemin) : `<span class="dossier">${esc(chemin.slice(0, i + 1))}</span>${esc(chemin.slice(i + 1))}`;
+}
+
 function gabarit({ titre, corps, scripts = [] }) {
   return `<!doctype html>
 <html lang="fr">
@@ -68,10 +74,11 @@ function pageAdmin({ joursDefaut, joursMax, maxTotal }) {
   <h1>Envoyer des <span>fichiers</span></h1>
   <p class="discret">Jusqu'à ${esc(poids(maxTotal))} par envoi. Le lien expire automatiquement.</p>
   <div class="zone" id="zone" tabindex="0" role="button" aria-label="Choisir des fichiers">
-    <strong>Glisse tes fichiers ici</strong>
-    <span class="discret">ou clique pour les choisir</span>
+    <strong>Glisse tes fichiers ou dossiers ici</strong>
+    <span class="discret">ou clique pour choisir des fichiers · <button type="button" class="lien-texte" id="btn-dossier">choisir un dossier</button></span>
   </div>
   <input type="file" id="choix" multiple class="cache">
+  <input type="file" id="choix-dossier" webkitdirectory multiple class="cache">
   <ul class="fichiers" id="liste"></ul>
   <div class="grille">
     <div class="large"><label for="titre">Titre (facultatif)</label><input id="titre" maxlength="120" placeholder="Ex. Montage final — Maison Dupont"></div>
@@ -98,7 +105,7 @@ function pageAdmin({ joursDefaut, joursMax, maxTotal }) {
 
 function pageTelechargement(e) {
   const total = e.fichiers.reduce((s, f) => s + f.size, 0);
-  const lignes = e.fichiers.map((f) => `<li><span class="nom" title="${esc(f.name)}">${esc(f.name)}</span><span class="poids">${esc(poids(f.size))}</span><a class="btn btn-sec btn-mini" href="/d/${e.id}/f/${f.id}" download>Télécharger</a></li>`).join('');
+  const lignes = e.fichiers.map((f) => `<li><span class="nom" title="${esc(f.name)}">${nomAffiche(f.name)}</span><span class="poids">${esc(poids(f.size))}</span><a class="btn btn-sec btn-mini" href="/d/${e.id}/f/${f.id}" download>Télécharger</a></li>`).join('');
   return gabarit({
     titre: e.titre || 'Vos fichiers',
     corps: `<section class="verre">

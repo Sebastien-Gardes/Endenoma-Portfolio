@@ -26,16 +26,27 @@ function nouvelId(n = 10) {
   return s;
 }
 
-/* Nom affichable : sans chemin, sans caractères de contrôle, longueur bornée. */
+/* Nom affichable : sans caractères de contrôle, longueur bornée. */
 function nomPropre(nom) {
-  let n = String(nom || 'fichier').split(/[\\/]/).pop();
-  n = n.replace(/[\u0000-\u001f\u007f]/g, '').replace(/^\.+/, '').trim();
-  if (n.length > 180) {
+  let n = String(nom || '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  if (n.length > 120) {
     const i = n.lastIndexOf('.');
     const ext = i > 0 && n.length - i <= 12 ? n.slice(i) : '';
-    n = n.slice(0, 180 - ext.length) + ext;
+    n = n.slice(0, 120 - ext.length) + ext;
   }
-  return n || 'fichier';
+  return n;
+}
+
+/* Chemin relatif d'un fichier venu d'un dossier glissé (« Rushes/Jour 1/A001.mov »).
+   Il ne sert qu'à l'affichage et aux noms dans le ZIP : jamais à un chemin
+   sur le disque. On retire quand même « . », « .. », les segments vides et
+   les points de tête, pour qu'aucun logiciel de décompression ne sorte du
+   dossier d'arrivée. */
+function cheminPropre(nom) {
+  const segments = String(nom || '').split(/[\\/]+/)
+    .map((x) => nomPropre(x).replace(/^\.+/, ''))
+    .filter((x) => x && x !== '.' && x !== '..');
+  return segments.slice(-20).join('/') || 'fichier';
 }
 
 class Stockage {
@@ -51,7 +62,7 @@ class Stockage {
   }
 
   cheminFichier(id, fid) {
-    if (!/^\d{1,3}$/.test(String(fid))) throw Object.assign(new Error('fichier inconnu'), { statut: 404 });
+    if (!/^\d{1,4}$/.test(String(fid))) throw Object.assign(new Error('fichier inconnu'), { statut: 404 });
     return path.join(this.dossierEnvoi(id), 'f', String(fid));
   }
 
@@ -110,13 +121,13 @@ class Stockage {
     return this.verrou(id, async () => {
       const e = await this.lire(id);
       if (!e || e.etat !== 'brouillon') throw Object.assign(new Error('envoi introuvable'), { statut: 404 });
-      if (e.fichiers.length >= 500) throw Object.assign(new Error('trop de fichiers'), { statut: 400 });
+      if (e.fichiers.length >= 2000) throw Object.assign(new Error('trop de fichiers'), { statut: 400 });
       const t = Number(taille);
       if (!Number.isSafeInteger(t) || t < 0) throw Object.assign(new Error('taille invalide'), { statut: 400 });
       const total = e.fichiers.reduce((s, f) => s + f.size, 0) + t;
       if (total > maxTotal) throw Object.assign(new Error('envoi trop volumineux'), { statut: 413 });
       const fid = e.fichiers.length;
-      e.fichiers.push({ id: fid, name: nomPropre(nom), size: t, recu: 0, crc: 0 });
+      e.fichiers.push({ id: fid, name: cheminPropre(nom), size: t, recu: 0, crc: 0 });
       await fsp.writeFile(this.cheminFichier(id, fid), '', { mode: 0o600 });
       await this.ecrire(e);
       return e.fichiers[fid];
@@ -206,4 +217,4 @@ function verifier(mdp, stocke) {
   return attendu.length === calcule.length && crypto.timingSafeEqual(attendu, calcule);
 }
 
-module.exports = { Stockage, hacher, verifier, nomPropre, ID_RE };
+module.exports = { Stockage, hacher, verifier, nomPropre, cheminPropre, ID_RE };
