@@ -1,6 +1,23 @@
 'use strict';
 /* Pages HTML rendues côté serveur. Tout texte variable passe par esc(). */
 
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+/* Empreinte du fichier ajoutée à l'URL (?v=…) : après une mise à jour, les
+   navigateurs (Safari surtout) rechargent le nouveau script au lieu de garder l'ancien en cache. */
+const VERSIONS = {};
+function versionne(url) {
+  if (!VERSIONS[url]) {
+    try {
+      const contenu = fs.readFileSync(path.join(__dirname, '..', url));
+      VERSIONS[url] = `${url}?v=${crypto.createHash('sha1').update(contenu).digest('hex').slice(0, 10)}`;
+    } catch { VERSIONS[url] = url; }
+  }
+  return VERSIONS[url];
+}
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function poids(o) {
@@ -31,7 +48,7 @@ function gabarit({ titre, corps, scripts = [] }) {
 <meta name="referrer" content="same-origin">
 <title>${esc(titre)} · ENDENOMA Transfert</title>
 <link rel="icon" href="https://endenoma.studio/favicon.ico">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="${versionne('/static/style.css')}">
 </head>
 <body>
 <header class="haut"><a class="logo" href="https://endenoma.studio">ENDENOMA<span>.STUDIO</span><small>TRANSFERT</small></a></header>
@@ -39,7 +56,7 @@ function gabarit({ titre, corps, scripts = [] }) {
 ${corps}
 <p class="pied">Envoyé avec ENDENOMA Transfert · <a href="https://endenoma.studio">endenoma.studio</a></p>
 </main>
-${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
+${scripts.map((s) => `<script src="${versionne(s)}" defer></script>`).join('\n')}
 </body>
 </html>`;
 }
