@@ -95,6 +95,17 @@ td .btn{margin:2px 0;}
 .puce-att{background:rgba(255,255,255,.08);color:var(--muted);}
 .pied{text-align:center;color:var(--muted);font-size:12.5px;margin-top:36px;}
 .pied a{color:var(--muted);}
+/* Animation rétro pendant le téléchargement */
+.jeu{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:20px;
+  background:rgba(5,3,10,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);}
+.jeu-boite{width:100%;max-width:760px;}
+.jeu-boite h2{margin:0 0 16px;}
+.jeu-boite h2 span{color:var(--mg);}
+#ecran{display:block;width:100%;height:auto;image-rendering:pixelated;image-rendering:crisp-edges;
+  border-radius:14px;border:1px solid rgba(250,6,242,.35);box-shadow:0 0 40px rgba(250,6,242,.18);background:#07040d;cursor:pointer;touch-action:none;}
+.jeu-infos{display:flex;justify-content:space-between;gap:12px;margin:12px 0 4px;font-family:var(--titre);font-size:18px;letter-spacing:.1em;}
+#jeu-mode{color:var(--green);}
+#jeu-score{color:var(--mg);}
 @media(max-width:640px){
   .haut{padding:18px 18px;}
   .verre{padding:22px 18px 20px;border-radius:18px;}

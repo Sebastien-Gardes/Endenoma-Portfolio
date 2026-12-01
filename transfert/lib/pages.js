@@ -158,6 +158,7 @@ function pageTelechargement(e) {
   const lignes = listeArbre(arbre(e.fichiers), e.id);
   return gabarit({
     titre: e.titre || 'Vos fichiers',
+    scripts: ['/static/client.js'],
     corps: `<section class="verre">
   <p class="surtitre">// Fichiers de ENDENOMA Studio</p>
   <h1>${e.titre ? esc(e.titre) : 'Vos <span>fichiers</span>'}</h1>
@@ -165,7 +166,17 @@ function pageTelechargement(e) {
   ${e.message ? `<div class="message">${esc(e.message)}</div>` : ''}
   <ul class="fichiers">${lignes}</ul>
   ${e.fichiers.length > 1 || e.fichiers[0].name.includes('/') ? `<div class="actions"><a class="btn" href="/d/${e.id}/zip" download>Tout télécharger (.zip)</a></div>` : `<div class="actions"><a class="btn" href="/d/${e.id}/f/${e.fichiers[0].id}" download>Télécharger</a></div>`}
-</section>`,
+</section>
+<div class="jeu cache" id="jeu" role="dialog" aria-modal="true" aria-labelledby="jeu-titre">
+  <div class="jeu-boite verre">
+    <p class="surtitre">// Téléchargement lancé</p>
+    <h2 id="jeu-titre">Tes fichiers sont <span>en route</span></h2>
+    <canvas id="ecran" width="192" height="64" aria-label="Animation : un fichier fonce dans l'espace en esquivant astéroïdes, pizzas, chats et fromages"></canvas>
+    <div class="jeu-infos"><span id="jeu-mode">Pilote automatique</span><span id="jeu-score">0 objet esquivé</span></div>
+    <p class="discret">Le téléchargement continue dans ton navigateur. Pour jouer en attendant : flèches ↑ ↓ ou touche le haut / le bas de l'écran.</p>
+    <div class="actions"><button class="btn btn-sec btn-mini" type="button" id="jeu-fermer">Fermer</button></div>
+  </div>
+</div>`,
   });
 }
 
