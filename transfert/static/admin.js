@@ -81,9 +81,12 @@
     });
   }
 
+  $('btn-dossier').addEventListener('click', function (e) {
+    e.stopPropagation(); e.preventDefault();
+    if (!enCours) choixDossier.click();
+  });
   zone.addEventListener('click', function (e) {
-    if (enCours) return;
-    if (e.target && e.target.id === 'btn-dossier') { e.stopPropagation(); choixDossier.click(); return; }
+    if (enCours || (e.target && e.target.closest && e.target.closest('#btn-dossier'))) return;
     choix.click();
   });
   choixDossier.addEventListener('change', function () { ajouter(choixDossier.files); choixDossier.value = ''; });
@@ -95,9 +98,24 @@
     if (enCours || !e.dataTransfer) return;
     var items = e.dataTransfer.items;
     // Les entrées doivent être lues pendant l'événement : on les récupère d'abord.
-    var entrees = items && items.length && items[0].webkitGetAsEntry
-      ? [].slice.call(items).map(function (it) { return it.webkitGetAsEntry(); }).filter(Boolean) : null;
-    if (!entrees || !entrees.some(function (x) { return x.isDirectory; })) { ajouter(e.dataTransfer.files); return; }
+    var entrees = [];
+    if (items) for (var k = 0; k < items.length; k++) {
+      var it = items[k];
+      if (it.kind !== 'file') continue;
+      var en = it.webkitGetAsEntry ? it.webkitGetAsEntry() : (it.getAsEntry ? it.getAsEntry() : null);
+      if (en) entrees.push(en);
+    }
+    if (!entrees.some(function (x) { return x.isDirectory; })) {
+      // Sans lecture de dossier possible, un dossier arrive comme un « fichier » vide : on le refuse.
+      var vrais = [].filter.call(e.dataTransfer.files, function (f) { return f.size > 0 || f.type; });
+      if (vrais.length < e.dataTransfer.files.length) {
+        ajouter(vrais);
+        etat.className = 'etat erreur';
+        texte(etat, 'Ce navigateur ne peut pas lire ce dossier par glisser-déposer : utilise « choisir un dossier ».');
+        return;
+      }
+      ajouter(e.dataTransfer.files); return;
+    }
     texte(etat, 'Lecture des dossiers…');
     var trouves = [];
     Promise.all(entrees.map(function (x) { return lireEntree(x, '', trouves); })).then(function () {
