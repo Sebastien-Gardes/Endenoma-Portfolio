@@ -65,7 +65,7 @@ function enteteCentrale(nom, f, dt, decalage) {
   const n = Buffer.from(nom, 'utf8');
   const b = Buffer.alloc(46 + n.length + 28);
   b.writeUInt32LE(0x02014b50, 0);
-  b.writeUInt16LE(45, 4);
+  b.writeUInt16LE((3 << 8) | 45, 4); // créé sous Unix : droits lus par macOS (Utilitaire d'archive)
   b.writeUInt16LE(45, 6);
   b.writeUInt16LE(0x0800, 8);
   b.writeUInt16LE(0, 10);
@@ -76,6 +76,8 @@ function enteteCentrale(nom, f, dt, decalage) {
   b.writeUInt32LE(0xffffffff, 24);
   b.writeUInt16LE(n.length, 28);
   b.writeUInt16LE(28, 30);
+  // Droits Unix : dossier drwxr-xr-x (+ attribut DOS « répertoire »), fichier -rw-r--r--
+  b.writeUInt32LE(f.dossier ? ((0o40755 << 16) | 0x10) >>> 0 : (0o100644 << 16) >>> 0, 38);
   b.writeUInt32LE(0xffffffff, 42);   // décalage dans l'extension ZIP64
   n.copy(b, 46);
   const x = 46 + n.length;
@@ -127,20 +129,37 @@ function nomsUniques(fichiers) {
   });
 }
 
-function tailleArchive(fichiers) {
+/* Liste des entrées de l'archive : chaque dossier (« Rushes/ », « Rushes/Jour 1/ »)
+   a sa propre entrée avant ses fichiers, comme dans un ZIP créé par le Finder,
+   pour que l'arborescence soit recréée telle quelle à l'ouverture. */
+function entrees(fichiers) {
   const noms = nomsUniques(fichiers);
-  let total = 0;
+  const vus = new Set();
+  const liste = [];
   fichiers.forEach((f, i) => {
-    const n = Buffer.byteLength(noms[i], 'utf8');
-    total += 30 + n + 20 + f.size + 46 + n + 28;
+    const parties = noms[i].split('/');
+    for (let k = 1; k < parties.length; k++) {
+      const d = parties.slice(0, k).join('/') + '/';
+      if (!vus.has(d)) { vus.add(d); liste.push({ nom: d, f: { size: 0, crc: 0, dossier: true } }); }
+    }
+    liste.push({ nom: noms[i], f });
   });
+  return liste;
+}
+
+function tailleArchive(fichiers) {
+  let total = 0;
+  for (const { nom, f } of entrees(fichiers)) {
+    const n = Buffer.byteLength(nom, 'utf8');
+    total += 30 + n + 20 + f.size + 46 + n + 28;
+  }
   return total + 98;
 }
 
 /* Écrit l'archive dans `sortie` ; `chemin(f)` donne le fichier sur le disque. */
 async function ecrireArchive(fichiers, chemin, sortie, date = new Date()) {
   const dt = dosDateTime(date);
-  const noms = nomsUniques(fichiers);
+  const liste = entrees(fichiers);
   const centrales = [];
   let pos = 0;
   const ecrire = (buf) => new Promise((ok, ko) => {
@@ -148,10 +167,10 @@ async function ecrireArchive(fichiers, chemin, sortie, date = new Date()) {
     pos += buf.length;
     if (sortie.write(buf)) ok(); else sortie.once('drain', ok);
   });
-  for (let i = 0; i < fichiers.length; i++) {
-    const f = fichiers[i];
-    centrales.push(enteteCentrale(noms[i], f, dt, pos));
-    await ecrire(enteteLocale(noms[i], f, dt));
+  for (const { nom, f } of liste) {
+    centrales.push(enteteCentrale(nom, f, dt, pos));
+    await ecrire(enteteLocale(nom, f, dt));
+    if (f.dossier) continue;
     for await (const morceau of fs.createReadStream(chemin(f), { highWaterMark: 1 << 20 })) {
       await ecrire(morceau);
     }
@@ -159,7 +178,7 @@ async function ecrireArchive(fichiers, chemin, sortie, date = new Date()) {
   const debut = pos;
   let taille = 0;
   for (const c of centrales) { taille += c.length; await ecrire(c); }
-  await ecrire(fin(fichiers.length, taille, debut));
+  await ecrire(fin(liste.length, taille, debut));
 }
 
 module.exports = { crc32, tailleArchive, ecrireArchive };

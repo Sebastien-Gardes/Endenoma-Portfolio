@@ -136,7 +136,7 @@ test('archive ZIP valide, taille annoncée exacte', async () => {
   const verif = execFileSync('python3', ['-I', '-c', `
 import zipfile,sys,hashlib
 z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None
-print("|".join(i.filename+":"+hashlib.sha256(z.read(i)).hexdigest() for i in z.infolist()))`, f]).toString().trim();
+print("|".join(i.filename+":"+hashlib.sha256(z.read(i)).hexdigest() for i in z.infolist() if not i.is_dir()))`, f]).toString().trim();
   assert.strictEqual(verif, `etc/passwd vidéo.mp4:${sha(gros)}|vidéo.mp4:${sha(petit)}`);
 });
 
@@ -157,7 +157,12 @@ test('dossier glissé : arborescence conservée dans le ZIP', async () => {
   const f = path.join(dossier, 'dossier.zip');
   fs.writeFileSync(f, Buffer.from(await r.arrayBuffer()));
   const liste = execFileSync('python3', ['-I', '-c', 'import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print("|".join(z.namelist()))', f]).toString().trim();
-  assert.strictEqual(liste, 'Rushes/Jour 1/A001.mov|Rushes/Jour 2/B001.mov|Rushes/evil.txt');
+  assert.strictEqual(liste, 'Rushes/|Rushes/Jour 1/|Rushes/Jour 1/A001.mov|Rushes/Jour 2/|Rushes/Jour 2/B001.mov|Rushes/evil.txt');
+  // Décompression réelle : les sous-dossiers sont recréés avec leur contenu
+  const sortie = path.join(dossier, 'extrait');
+  execFileSync('unzip', ['-q', f, '-d', sortie]);
+  assert.strictEqual(fs.readFileSync(path.join(sortie, 'Rushes', 'Jour 2', 'B001.mov'), 'utf8'), 'b1');
+  assert.ok(fs.statSync(path.join(sortie, 'Rushes', 'Jour 1')).isDirectory());
 });
 
 test('envoi protégé par mot de passe', async () => {
