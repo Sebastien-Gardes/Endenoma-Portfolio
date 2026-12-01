@@ -131,7 +131,7 @@ function pageTelechargement(e) {
   <p class="discret">${e.fichiers.length} fichier${e.fichiers.length > 1 ? 's' : ''} · ${esc(poids(total))} · disponible jusqu'au ${esc(dateFr(e.expireLe))}</p>
   ${e.message ? `<div class="message">${esc(e.message)}</div>` : ''}
   <ul class="fichiers">${lignes}</ul>
-  ${e.fichiers.length > 1 ? `<div class="actions"><a class="btn" href="/d/${e.id}/zip" download>Tout télécharger (.zip)</a></div>` : `<div class="actions"><a class="btn" href="/d/${e.id}/f/${e.fichiers[0].id}" download>Télécharger</a></div>`}
+  ${e.fichiers.length > 1 || e.fichiers[0].name.includes('/') ? `<div class="actions"><a class="btn" href="/d/${e.id}/zip" download>Tout télécharger (.zip)</a></div>` : `<div class="actions"><a class="btn" href="/d/${e.id}/f/${e.fichiers[0].id}" download>Télécharger</a></div>`}
 </section>`,
   });
 }
