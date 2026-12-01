@@ -32,10 +32,43 @@ function dateFr(ms) {
   return new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' });
 }
 
-/* « Rushes/Jour 1/A001.mov » : le dossier en discret, le nom en clair. */
-function nomAffiche(chemin) {
-  const i = chemin.lastIndexOf('/');
-  return i < 0 ? esc(chemin) : `<span class="dossier">${esc(chemin.slice(0, i + 1))}</span>${esc(chemin.slice(i + 1))}`;
+const ICONES = {
+  dossier: '<svg class="ico ico-dossier" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2h8.4A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>',
+  fichier: '<svg class="ico ico-fichier" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3h7l4 4v12.5a1.5 1.5 0 0 1-1.5 1.5h-9.5A1.5 1.5 0 0 1 5 19.5v-15A1.5 1.5 0 0 1 6.5 3zM13 3v4.5h4.5"/></svg>',
+  chevron: '<svg class="ico ico-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4 4 4-4"/></svg>',
+};
+
+/* Range les fichiers en arborescence de dossiers / sous-dossiers. */
+function arbre(fichiers) {
+  const racine = { dossiers: new Map(), fichiers: [] };
+  for (const f of fichiers) {
+    const parts = f.name.split('/');
+    let n = racine;
+    for (const p of parts.slice(0, -1)) {
+      if (!n.dossiers.has(p)) n.dossiers.set(p, { nom: p, dossiers: new Map(), fichiers: [] });
+      n = n.dossiers.get(p);
+    }
+    n.fichiers.push({ f, nom: parts[parts.length - 1] });
+  }
+  (function compter(n) {
+    n.nb = n.fichiers.length;
+    n.poids = n.fichiers.reduce((s, x) => s + x.f.size, 0);
+    for (const d of n.dossiers.values()) { compter(d); n.nb += d.nb; n.poids += d.poids; }
+  })(racine);
+  return racine;
+}
+
+/* Liste HTML de l'arborescence : dossiers dépliables (<details>, sans JavaScript). */
+function listeArbre(n, id, profondeur = 0) {
+  let h = '';
+  for (const d of n.dossiers.values()) {
+    const ouvert = profondeur === 0 || d.nb <= 40;
+    h += `<li class="dossier-ligne"><details${ouvert ? ' open' : ''}><summary>${ICONES.chevron}${ICONES.dossier}<span class="nom">${esc(d.nom)}</span><span class="poids">${d.nb} fichier${d.nb > 1 ? 's' : ''} · ${esc(poids(d.poids))}</span></summary><ul class="fichiers sous">${listeArbre(d, id, profondeur + 1)}</ul></details></li>`;
+  }
+  for (const { f, nom } of n.fichiers) {
+    h += `<li>${ICONES.fichier}<span class="nom" title="${esc(f.name)}">${esc(nom)}</span><span class="poids">${esc(poids(f.size))}</span><a class="btn btn-sec btn-mini" href="/d/${id}/f/${f.id}" download>Télécharger</a></li>`;
+  }
+  return h;
 }
 
 function gabarit({ titre, corps, scripts = [] }) {
@@ -122,7 +155,7 @@ function pageAdmin({ joursDefaut, joursMax, maxTotal }) {
 
 function pageTelechargement(e) {
   const total = e.fichiers.reduce((s, f) => s + f.size, 0);
-  const lignes = e.fichiers.map((f) => `<li><span class="nom" title="${esc(f.name)}">${nomAffiche(f.name)}</span><span class="poids">${esc(poids(f.size))}</span><a class="btn btn-sec btn-mini" href="/d/${e.id}/f/${f.id}" download>Télécharger</a></li>`).join('');
+  const lignes = listeArbre(arbre(e.fichiers), e.id);
   return gabarit({
     titre: e.titre || 'Vos fichiers',
     corps: `<section class="verre">

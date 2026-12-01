@@ -149,7 +149,9 @@ test('dossier glissé : arborescence conservée dans le ZIP', async () => {
   const noms = (await stock.lire(e.id)).fichiers.map((f) => f.name);
   assert.deepStrictEqual(noms, ['Rushes/Jour 1/A001.mov', 'Rushes/Jour 2/B001.mov', 'Rushes/evil.txt']);
   const page = await (await req(`/d/${e.id}`)).text();
-  assert.match(page, /<span class="dossier">Rushes\/Jour 1\/<\/span>A001\.mov/);
+  // Arborescence : Rushes > Jour 1 > A001.mov
+  assert.match(page, /<summary>.*?<span class="nom">Rushes<\/span><span class="poids">3 fichiers/);
+  assert.match(page, /<span class="nom">Jour 1<\/span>.*?<span class="nom" title="Rushes\/Jour 1\/A001\.mov">A001\.mov<\/span>/);
   let r = await req(`/d/${e.id}/f/0`);
   assert.match(r.headers.get('content-disposition'), /filename="A001\.mov"/);
   r = await req(`/d/${e.id}/zip`);

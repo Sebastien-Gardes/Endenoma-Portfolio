@@ -26,25 +26,81 @@
   /* Fichiers système à ne pas envoyer (.DS_Store, Thumbs.db…). */
   function ignore(nom) { return /^\./.test(nom) || /^(Thumbs\.db|desktop\.ini|Icon\r)$/i.test(nom); }
 
+  /* Arborescence : { dossiers: {nom: nœud}, ordre: [noms], fichiers: [{i, nom, f}] }. */
+  function arbre(liste) {
+    var racine = { dossiers: {}, ordre: [], fichiers: [], chemin: '' };
+    liste.forEach(function (f, i) {
+      var parts = nomDe(f).split('/'), n = racine;
+      for (var k = 0; k < parts.length - 1; k++) {
+        var p = parts[k];
+        if (!n.dossiers[p]) { n.dossiers[p] = { nom: p, dossiers: {}, ordre: [], fichiers: [], chemin: n.chemin + p + '/' }; n.ordre.push(p); }
+        n = n.dossiers[p];
+      }
+      n.fichiers.push({ i: i, nom: parts[parts.length - 1], f: f });
+    });
+    (function compter(n) {
+      n.nb = n.fichiers.length; n.poids = n.fichiers.reduce(function (s, x) { return s + x.f.size; }, 0); n.indices = n.fichiers.map(function (x) { return x.i; });
+      n.ordre.forEach(function (p) { var d = compter(n.dossiers[p]); n.nb += d.nb; n.poids += d.poids; n.indices = n.indices.concat(d.indices); });
+      return n;
+    })(racine);
+    return racine;
+  }
+  var ouverts = {};   // dossiers dépliés / repliés par l'utilisateur (gardé entre deux affichages)
+  function icone(type) {
+    var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ico ico-' + type); s.setAttribute('aria-hidden', 'true');
+    var d = { dossier: 'M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2h8.4A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z',
+      fichier: 'M6.5 3h7l4 4v12.5a1.5 1.5 0 0 1-1.5 1.5h-9.5A1.5 1.5 0 0 1 5 19.5v-15A1.5 1.5 0 0 1 6.5 3zM13 3v4.5h4.5',
+      chevron: 'M8 10l4 4 4-4' }[type];
+    var path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', d); s.appendChild(path);
+    return s;
+  }
+  function boutonRetirer(indices) {
+    var x = texte(document.createElement('button'), 'Retirer');
+    x.className = 'btn btn-sec btn-mini'; x.type = 'button';
+    x.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      var hors = {}; indices.forEach(function (i) { hors[i] = 1; });
+      fichiers = fichiers.filter(function (_, j) { return !hors[j]; });
+      afficher();
+    });
+    return x;
+  }
+  function rendre(n, ul, profondeur) {
+    n.ordre.forEach(function (p) {
+      var d = n.dossiers[p];
+      var li = document.createElement('li'); li.className = 'dossier-ligne';
+      var det = document.createElement('details');
+      det.open = d.chemin in ouverts ? ouverts[d.chemin] : (profondeur === 0 || d.nb <= 40);
+      det.addEventListener('toggle', function () { ouverts[d.chemin] = det.open; });
+      var sum = document.createElement('summary');
+      sum.appendChild(icone('chevron')); sum.appendChild(icone('dossier'));
+      sum.appendChild(texte(document.createElement('span'), d.nom)).className = 'nom';
+      sum.appendChild(texte(document.createElement('span'), d.nb + ' fichier' + (d.nb > 1 ? 's' : '') + ' · ' + poids(d.poids))).className = 'poids';
+      if (!enCours) sum.appendChild(boutonRetirer(d.indices));
+      det.appendChild(sum);
+      var sous = document.createElement('ul'); sous.className = 'fichiers sous';
+      rendre(d, sous, profondeur + 1);
+      det.appendChild(sous); li.appendChild(det); ul.appendChild(li);
+    });
+    var MAX = 300;
+    n.fichiers.slice(0, MAX).forEach(function (x) {
+      var li = document.createElement('li');
+      li.appendChild(icone('fichier'));
+      var nom = texte(document.createElement('span'), x.nom); nom.className = 'nom'; nom.title = nomDe(x.f); li.appendChild(nom);
+      li.appendChild(texte(document.createElement('span'), poids(x.f.size))).className = 'poids';
+      if (!enCours) li.appendChild(boutonRetirer([x.i]));
+      ul.appendChild(li);
+    });
+    if (n.fichiers.length > MAX) {
+      var plus = texte(document.createElement('li'), '… et ' + (n.fichiers.length - MAX) + ' autres fichiers');
+      plus.className = 'discret'; ul.appendChild(plus);
+    }
+  }
+
   function afficher() {
     liste.innerHTML = '';
-    var MAX_LIGNES = 200;
-    fichiers.slice(0, MAX_LIGNES).forEach(function (f, i) {
-      var li = document.createElement('li');
-      li.appendChild(texte(document.createElement('span'), nomDe(f))).className = 'nom';
-      li.appendChild(texte(document.createElement('span'), poids(f.size))).className = 'poids';
-      if (!enCours) {
-        var x = texte(document.createElement('button'), 'Retirer');
-        x.className = 'btn btn-sec btn-mini'; x.type = 'button';
-        x.addEventListener('click', function () { fichiers.splice(i, 1); afficher(); });
-        li.appendChild(x);
-      }
-      liste.appendChild(li);
-    });
-    if (fichiers.length > MAX_LIGNES) {
-      var plus = texte(document.createElement('li'), '… et ' + (fichiers.length - MAX_LIGNES) + ' autres fichiers');
-      plus.className = 'discret'; liste.appendChild(plus);
-    }
+    rendre(arbre(fichiers), liste, 0);
     var t = total();
     bouton.disabled = enCours || !fichiers.length || t > max;
     if (!enCours) {
