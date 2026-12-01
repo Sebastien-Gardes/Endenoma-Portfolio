@@ -12,6 +12,9 @@ const path = require('path');
 const crypto = require('crypto');
 const { crc32 } = require('./zip');
 
+/* Taille des morceaux envoyés par le navigateur (8 Mo). */
+const MORCEAU = 8 * 1024 * 1024;
+
 const ID_RE = /^[A-Za-z0-9]{10}$/;
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 
@@ -136,18 +139,38 @@ class Stockage {
 
   /* Ajoute un morceau à la position attendue. Une position différente est
      refusée avec la position réelle, pour que le client reprenne de là. */
+  /* Reçoit un morceau. Les morceaux font tous MORCEAU octets (sauf le dernier) et
+     peuvent arriver dans le désordre, plusieurs à la fois : le navigateur en envoie
+     plusieurs en parallèle pour aller plus vite. Renvoyer un morceau déjà reçu est
+     sans effet (reprise après coupure). Le CRC du ZIP est calculé au fil de l'eau
+     sur la partie déjà complète du fichier, donc la finalisation reste instantanée. */
   async ajouterMorceau(id, fid, decalage, morceau) {
     return this.verrou(id, async () => {
       const e = await this.lire(id);
       if (!e || e.etat !== 'brouillon') throw Object.assign(new Error('envoi introuvable'), { statut: 404 });
       const f = e.fichiers[fid];
       if (!f) throw Object.assign(new Error('fichier inconnu'), { statut: 404 });
-      if (decalage !== f.recu) return { recu: f.recu, conflit: true };
-      if (f.recu + morceau.length > f.size) throw Object.assign(new Error('dépasse la taille annoncée'), { statut: 400 });
+      if (decalage % MORCEAU) throw Object.assign(new Error('décalage invalide'), { statut: 400 });
+      const k = decalage / MORCEAU;
+      const attendu = Math.min(MORCEAU, f.size - decalage);
+      if (attendu <= 0 || morceau.length !== attendu) throw Object.assign(new Error('morceau de taille inattendue'), { statut: 400 });
+      f.morceaux = f.morceaux || [];
+      if (f.crcPos === undefined) f.crcPos = 0;
+      const recus = new Set(f.morceaux);
+      if (recus.has(k)) return { recu: f.recu };
       const h = await fsp.open(this.cheminFichier(id, fid), 'r+');
-      try { await h.write(morceau, 0, morceau.length, decalage); } finally { await h.close(); }
-      f.recu += morceau.length;
-      f.crc = crc32(morceau, f.crc);
+      try {
+        await h.write(morceau, 0, morceau.length, decalage);
+        f.morceaux.push(k); recus.add(k);
+        f.recu += morceau.length;
+        while (f.crcPos < f.size && recus.has(f.crcPos / MORCEAU)) {
+          const n = Math.min(MORCEAU, f.size - f.crcPos);
+          let buf = morceau;
+          if (f.crcPos !== decalage) { buf = Buffer.alloc(n); await h.read(buf, 0, n, f.crcPos); }
+          f.crc = crc32(buf, f.crc);
+          f.crcPos += n;
+        }
+      } finally { await h.close(); }
       await this.ecrire(e);
       return { recu: f.recu };
     });
@@ -158,8 +181,9 @@ class Stockage {
       const e = await this.lire(id);
       if (!e || e.etat !== 'brouillon') throw Object.assign(new Error('envoi introuvable'), { statut: 404 });
       if (!e.fichiers.length) throw Object.assign(new Error('aucun fichier'), { statut: 400 });
-      const incomplet = e.fichiers.find((f) => f.recu !== f.size);
+      const incomplet = e.fichiers.find((f) => f.recu !== f.size || (f.size > 0 && f.crcPos !== f.size));
       if (incomplet) throw Object.assign(new Error(`« ${incomplet.name} » est incomplet`), { statut: 409 });
+      for (const f of e.fichiers) { delete f.morceaux; delete f.crcPos; }
       e.etat = 'pret';
       e.expireLe = Date.now() + e.jours * 86400000;
       await this.ecrire(e);
@@ -217,4 +241,4 @@ function verifier(mdp, stocke) {
   return attendu.length === calcule.length && crypto.timingSafeEqual(attendu, calcule);
 }
 
-module.exports = { Stockage, hacher, verifier, nomPropre, cheminPropre, ID_RE };
+module.exports = { MORCEAU, Stockage, hacher, verifier, nomPropre, cheminPropre, ID_RE };

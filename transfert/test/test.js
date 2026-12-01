@@ -81,16 +81,21 @@ test('envoi par morceaux, reprise après décalage erroné', async () => {
   const { id } = await r.json();
   r = await api('POST', `/api/envois/${id}/fichiers`, { nom: '../../etc/passwd vidéo.mp4', taille: gros.length });
   const { id: fid } = await r.json();
-  r = await api('PUT', `/api/envois/${id}/fichiers/${fid}?decalage=0`, gros.subarray(0, 8 * 1024 * 1024), true);
-  assert.strictEqual((await r.json()).recu, 8 * 1024 * 1024);
-  // Le client croit être plus loin : le serveur répond 409 avec la vraie position
-  r = await api('PUT', `/api/envois/${id}/fichiers/${fid}?decalage=${12 * 1024 * 1024}`, gros.subarray(0, 10), true);
-  assert.strictEqual(r.status, 409);
-  let pos = (await r.json()).recu;
-  while (pos < gros.length) {
-    r = await api('PUT', `/api/envois/${id}/fichiers/${fid}?decalage=${pos}`, gros.subarray(pos, pos + 8 * 1024 * 1024), true);
-    pos = (await r.json()).recu;
-  }
+  const M = 8 * 1024 * 1024;
+  const put = (dec, buf) => api('PUT', `/api/envois/${id}/fichiers/${fid}?decalage=${dec}`, buf, true);
+  // Morceaux dans le désordre (envoi en parallèle) : le dernier, puis le premier
+  r = await put(2 * M, gros.subarray(2 * M));
+  assert.strictEqual(r.status, 200);
+  r = await put(0, gros.subarray(0, M));
+  assert.strictEqual((await r.json()).recu, M + (gros.length - 2 * M));
+  // Morceau renvoyé après une coupure : ignoré sans erreur
+  r = await put(0, gros.subarray(0, M));
+  assert.strictEqual(r.status, 200);
+  // Décalage non aligné ou taille inattendue : refusés
+  assert.strictEqual((await put(12345, gros.subarray(0, 10))).status, 400);
+  assert.strictEqual((await put(M, gros.subarray(0, 10))).status, 400);
+  r = await put(M, gros.subarray(M, 2 * M));
+  assert.strictEqual((await r.json()).recu, gros.length);
   // Finaliser avec un fichier incomplet est refusé
   r = await api('POST', `/api/envois/${id}/fichiers`, { nom: 'vidéo.mp4', taille: petit.length });
   const { id: fid2 } = await r.json();
