@@ -164,6 +164,7 @@ function compterTelechargement(id) {
 const STATIQUES = {
   '/static/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/static/admin.js': ['admin.js', 'text/javascript; charset=utf-8'],
+  '/static/client.js': ['client.js', 'text/javascript; charset=utf-8'],
 };
 
 /* Envoi visible publiquement (prêt et non expiré), sinon null. */
