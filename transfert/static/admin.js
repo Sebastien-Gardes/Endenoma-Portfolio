@@ -1,7 +1,8 @@
 /* ENDENOMA Transfert — espace studio : dépôt, envoi par morceaux, historique. */
 (function () {
   'use strict';
-  var MORCEAU = 8 * 1024 * 1024;   // 8 Mo par requête
+  var MORCEAU = 8 * 1024 * 1024;   // 8 Mo par requête (même valeur que le serveur)
+  var PARALLELE = 4;               // morceaux envoyés en même temps
   var $ = function (id) { return document.getElementById(id); };
   var zone = $('zone'), choix = $('choix'), choixDossier = $('choix-dossier'), liste = $('liste'), bouton = $('envoyer');
   var etat = $('etat'), barre = $('barre').firstElementChild, max = Number($('envoi').dataset.max);
@@ -194,34 +195,31 @@
   }
   var attendre = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
-  /* Envoie un fichier morceau par morceau. En cas de coupure, on réessaie ;
-     le serveur indique toujours où reprendre (réponse 409). */
-  function envoyerFichier(id, fid, f, avance) {
-    var pos = 0, essais = 0;
-    function suite() {
-      if (pos >= f.size) return Promise.resolve();
-      var morceau = f.slice(pos, Math.min(pos + MORCEAU, f.size));
-      return api('PUT', '/api/envois/' + id + '/fichiers/' + fid + '?decalage=' + pos, morceau, true)
+  /* Envoie un morceau ; en cas de coupure, on réessaie (un morceau déjà reçu
+     est simplement ignoré par le serveur, on peut donc le renvoyer sans risque). */
+  function envoyerMorceau(id, fid, f, debut) {
+    var essais = 0, morceau = f.slice(debut, Math.min(debut + MORCEAU, f.size));
+    function essai() {
+      return api('PUT', '/api/envois/' + id + '/fichiers/' + fid + '?decalage=' + debut, morceau, true)
         .then(function (r) {
-          if (r.statut === 200 || r.statut === 409) { pos = r.corps.recu; essais = 0; avance(); return suite(); }
+          if (r.statut === 200) return;
+          if (r.statut >= 500 && ++essais <= 8) return attendre(Math.min(30000, 1000 * Math.pow(2, essais))).then(essai);
           throw new Error(r.corps.erreur || ('erreur ' + r.statut));
         }, function (err) {
           if (++essais > 8) throw err;
           texte(etat, 'Connexion perdue, reprise dans quelques secondes…');
-          return attendre(Math.min(30000, 1000 * Math.pow(2, essais))).then(suite);
+          return attendre(Math.min(30000, 1000 * Math.pow(2, essais))).then(essai);
         });
     }
-    avance.lire = function () { return pos; };
-    return suite();
+    return essai();
   }
 
   bouton.addEventListener('click', function () {
     if (!fichiers.length || enCours) return;
     enCours = true; afficher();
-    var t = total(), debut = Date.now(), dejaFini = 0, courant = null;
+    var t = total(), debut = Date.now(), envoye = 0;
     etat.className = 'etat';
     function avance() {
-      var envoye = dejaFini + (courant ? courant.lire() : 0);
       var s = (Date.now() - debut) / 1000, vitesse = envoye / Math.max(s, 0.5);
       barre.style.width = (t ? (envoye / t) * 100 : 100) + '%';
       texte(etat, poids(envoye) + ' / ' + poids(t) + ' · ' + poids(vitesse) + '/s' + (envoye < t ? ' · encore ' + duree((t - envoye) / vitesse) : ''));
@@ -231,17 +229,42 @@
       .then(function (r) {
         if (r.statut !== 201) throw new Error(r.corps.erreur || 'création impossible');
         id = r.corps.id;
-        var chaine = Promise.resolve();
-        fichiers.forEach(function (f) {
-          chaine = chaine.then(function () {
-            return api('POST', '/api/envois/' + id + '/fichiers', { nom: nomDe(f), taille: f.size }).then(function (r) {
-              if (r.statut !== 201) throw new Error(r.corps.erreur || 'fichier refusé');
-              courant = function () { avance(); };
-              return envoyerFichier(id, r.corps.id, f, courant).then(function () { dejaFini += f.size; courant = null; avance(); });
-            });
-          });
+        // File d'attente : chaque morceau de chaque fichier, dans l'ordre.
+        var taches = [];
+        fichiers.forEach(function (f, n) {
+          var nb = Math.ceil(f.size / MORCEAU);
+          if (!nb) taches.push({ n: n, debut: -1 });   // fichier vide : juste le déclarer
+          for (var k = 0; k < nb; k++) taches.push({ n: n, debut: k * MORCEAU });
         });
-        return chaine;
+        // Les fichiers sont déclarés au serveur un par un, dans l'ordre de la liste.
+        var declares = {}, chaineDecl = Promise.resolve();
+        function declarer(n) {
+          if (!declares[n]) {
+            var f = fichiers[n];
+            declares[n] = chaineDecl = chaineDecl.then(function () {
+              return api('POST', '/api/envois/' + id + '/fichiers', { nom: nomDe(f), taille: f.size });
+            }).then(function (r) {
+              if (r.statut !== 201) throw new Error(r.corps.erreur || 'fichier refusé');
+              return r.corps.id;
+            });
+          }
+          return declares[n];
+        }
+        // PARALLELE ouvriers prennent les morceaux un à un dans la file.
+        var suivant = 0, arret = false;
+        function ouvrier() {
+          if (arret || suivant >= taches.length) return Promise.resolve();
+          var tache = taches[suivant++], f = fichiers[tache.n];
+          return declarer(tache.n).then(function (fid) {
+            if (tache.debut < 0) return;
+            return envoyerMorceau(id, fid, f, tache.debut).then(function () {
+              envoye += Math.min(MORCEAU, f.size - tache.debut); avance();
+            });
+          }).then(ouvrier, function (err) { arret = true; throw err; });
+        }
+        var ouvriers = [];
+        for (var o = 0; o < PARALLELE; o++) ouvriers.push(ouvrier());
+        return Promise.all(ouvriers);
       })
       .then(function () { return api('POST', '/api/envois/' + id + '/finaliser'); })
       .then(function (r) {

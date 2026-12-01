@@ -243,7 +243,7 @@ async function router(req, res) {
       if (!Number.isSafeInteger(decalage) || decalage < 0) return json(res, 400, { erreur: 'décalage invalide' });
       const corps = await lireCorps(req, C.morceauMax);
       const r = await stock.ajouterMorceau(id, fid, decalage, corps);
-      return json(res, r.conflit ? 409 : 200, { recu: r.recu });
+      return json(res, 200, { recu: r.recu });
     }
     if (m === 'POST' && seg.length === 4 && seg[3] === 'finaliser') {
       const e = await stock.finaliser(id);
