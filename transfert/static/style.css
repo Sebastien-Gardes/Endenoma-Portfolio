@@ -1,0 +1,90 @@
+/* ENDENOMA Transfert — mêmes couleurs, polices et verre que endenoma.studio */
+@font-face{font-family:'Bebas Neue';src:url('https://endenoma.studio/fonts/bebas-neue-latin.woff2') format('woff2');font-display:swap;}
+@font-face{font-family:'Urbanist';src:url('https://endenoma.studio/fonts/urbanist-latin-variable.woff2') format('woff2');font-weight:100 900;font-display:swap;}
+:root{
+  --mg:#FA06F2;--green:#39B54A;--purple:#390569;--bg:#0e0e0e;--text:#f0f0f0;--muted:#9a9a9a;
+  --verre:linear-gradient(140deg,rgba(255,255,255,.085),rgba(255,255,255,.025) 45%,rgba(250,6,242,.035));
+  --bord:rgba(255,255,255,.13);
+  --ombre:inset 0 1px 0 rgba(255,255,255,.2),0 18px 44px rgba(0,0,0,.4);
+  --titre:'Bebas Neue',Impact,sans-serif;--corps:'Urbanist',system-ui,sans-serif;
+}
+*{box-sizing:border-box;}
+html{background:var(--bg);}
+body{
+  margin:0;min-height:100vh;color:var(--text);font-family:var(--corps);font-size:15px;line-height:1.6;
+  background:
+    radial-gradient(60% 50% at 85% 10%,rgba(57,5,105,.55),transparent 70%),
+    radial-gradient(45% 40% at 10% 90%,rgba(250,6,242,.16),transparent 70%),
+    radial-gradient(35% 30% at 60% 70%,rgba(57,181,74,.07),transparent 70%),
+    var(--bg);
+
+}
+a{color:var(--mg);}
+.haut{display:flex;align-items:center;justify-content:space-between;padding:22px 32px;}
+.logo{font-family:var(--titre);font-size:34px;letter-spacing:.14em;color:#fff;text-decoration:none;line-height:1;}
+.logo span{color:var(--mg);}
+.logo small{display:block;font-family:var(--corps);font-size:10px;letter-spacing:.32em;color:var(--green);margin-top:4px;font-weight:600;}
+.page{max-width:880px;margin:0 auto;padding:24px 20px 80px;}
+.verre{background:var(--verre);border:1px solid var(--bord);border-radius:22px;box-shadow:var(--ombre);
+  -webkit-backdrop-filter:blur(18px) saturate(165%);backdrop-filter:blur(18px) saturate(165%);padding:30px 30px 28px;}
+.surtitre{font-size:12px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:var(--green);margin:0 0 10px;}
+h1{font-family:var(--titre);font-weight:400;font-size:clamp(40px,7vw,64px);line-height:.95;letter-spacing:.02em;margin:0 0 12px;}
+h1 span{color:var(--mg);}
+h2{font-family:var(--titre);font-weight:400;font-size:28px;letter-spacing:.04em;margin:34px 0 14px;}
+.discret{color:var(--muted);font-size:13.5px;}
+.message{white-space:pre-wrap;margin:14px 0 4px;padding:14px 16px;border-left:3px solid var(--mg);background:rgba(255,255,255,.04);border-radius:0 12px 12px 0;}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;cursor:pointer;text-decoration:none;
+  font-family:var(--titre);font-size:19px;letter-spacing:.12em;padding:14px 26px;border-radius:14px;
+  background:#fff;color:#000;transition:background .2s,color .2s,box-shadow .2s;}
+.btn:hover{background:var(--mg);color:#fff;box-shadow:0 0 30px rgba(250,6,242,.35);}
+.btn:disabled{opacity:.45;cursor:not-allowed;background:#fff;color:#000;box-shadow:none;}
+.btn-sec{background:rgba(255,255,255,.06);color:#fff;border:1px solid var(--bord);}
+.btn-sec:hover{border-color:var(--mg);background:rgba(250,6,242,.14);}
+.btn-mini{font-size:15px;padding:8px 14px;border-radius:10px;}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.zone:focus-visible{outline:3px solid var(--mg);outline-offset:3px;}
+label{display:block;font-size:11px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:rgba(240,240,240,.7);margin:0 0 8px;}
+input,select,textarea{width:100%;font:inherit;color:#fff;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);
+  border-radius:12px;padding:12px 14px;}
+input::placeholder,textarea::placeholder{color:rgba(240,240,240,.38);}
+input:focus,select:focus,textarea:focus{border-color:rgba(250,6,242,.7);outline:none;box-shadow:0 0 0 3px rgba(250,6,242,.16);}
+select option{background:#1c1c1c;}
+textarea{min-height:84px;resize:vertical;}
+.grille{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px;}
+.grille .large{grid-column:1 / -1;}
+.zone{margin-top:6px;border:2px dashed rgba(250,6,242,.45);border-radius:18px;padding:38px 20px;text-align:center;cursor:pointer;
+  transition:border-color .2s,background .2s;}
+.zone:hover,.zone.survol{border-color:var(--mg);background:rgba(250,6,242,.08);}
+.zone strong{display:block;font-family:var(--titre);font-size:30px;letter-spacing:.06em;font-weight:400;}
+.fichiers{list-style:none;margin:18px 0 0;padding:0;}
+.fichiers li{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid rgba(255,255,255,.08);}
+.fichiers li:first-child{border-top:0;}
+.fichiers .nom{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fichiers .poids{color:var(--muted);font-size:13px;white-space:nowrap;}
+.barre{height:6px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:6px;}
+.barre i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--green),var(--mg));transition:width .2s;}
+.etat{margin-top:12px;font-size:13.5px;color:var(--muted);min-height:1.6em;}
+.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px;align-items:center;}
+.lien{display:flex;gap:10px;margin-top:14px;}
+.lien input{font-size:15px;color:var(--green);}
+.erreur{color:#ff7b8a;}
+.ok{color:var(--green);}
+.cache{display:none !important;}
+.etroit{max-width:480px;margin:40px auto 0;}
+.espace{height:14px;}
+.pret{margin:18px 0 0;}
+table{width:100%;border-collapse:collapse;font-size:14px;}
+th{text-align:left;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:0 8px 10px;}
+td{padding:12px 8px;border-top:1px solid rgba(255,255,255,.08);vertical-align:middle;}
+td .btn{margin:2px 0;}
+.puce{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;padding:3px 9px;border-radius:99px;}
+.puce-ok{background:rgba(57,181,74,.16);color:#7CF08A;}
+.puce-att{background:rgba(255,255,255,.08);color:var(--muted);}
+.pied{text-align:center;color:var(--muted);font-size:12.5px;margin-top:36px;}
+.pied a{color:var(--muted);}
+@media(max-width:640px){
+  .haut{padding:18px 18px;}
+  .verre{padding:22px 18px 20px;border-radius:18px;}
+  .grille{grid-template-columns:1fr;}
+  .lien{flex-direction:column;}
+  .tableau{overflow-x:auto;}
+}

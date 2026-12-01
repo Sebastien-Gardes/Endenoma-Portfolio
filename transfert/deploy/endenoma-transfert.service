@@ -1,0 +1,28 @@
+# → /etc/systemd/system/endenoma-transfert.service
+[Unit]
+Description=ENDENOMA Transfert (envoi de fichiers volumineux)
+After=network.target
+
+[Service]
+Type=simple
+User=transfert
+Group=transfert
+WorkingDirectory=/opt/endenoma-transfert
+EnvironmentFile=/etc/endenoma-transfert.env
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+
+# Le service ne peut écrire que dans son dossier de données
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/endenoma-transfert
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target
