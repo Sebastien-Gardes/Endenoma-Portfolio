@@ -258,7 +258,7 @@ async function router(req, res) {
   }
 
   /* ── Pages publiques du client ── */
-  const d = p.match(/^\/d\/([A-Za-z0-9]{10})(?:\/(deverrouiller|zip|f\/(\d{1,3})))?$/);
+  const d = p.match(/^\/d\/([A-Za-z0-9]{10})(?:\/(deverrouiller|zip|f\/(\d{1,4})))?$/);
   if (d) {
     const e = await envoiPublic(d[1]);
     if (!e) return html(res, 404, P.pageIntrouvable());
@@ -277,7 +277,10 @@ async function router(req, res) {
     if (!deverrouille(req, e)) return rediriger(res, `/d/${e.id}`);
 
     if (action === 'zip') {
-      const nom = (e.titre || `ENDENOMA-${e.id}`).replace(/[\\/:*?"<>|]/g, '-') + '.zip';
+      // Sans titre, une archive d'un seul dossier prend le nom de ce dossier.
+      const racines = new Set(e.fichiers.map((f) => (f.name.includes('/') ? f.name.split('/')[0] : '')));
+      const dossier = racines.size === 1 && !racines.has('') ? [...racines][0] : '';
+      const nom = (e.titre || dossier || `ENDENOMA-${e.id}`).replace(/[\\/:*?"<>|]/g, '-') + '.zip';
       res.writeHead(200, {
         'Content-Type': 'application/zip', 'Content-Length': tailleArchive(e.fichiers),
         'Content-Disposition': disposition(nom), 'Cache-Control': 'no-store',
@@ -302,7 +305,7 @@ async function router(req, res) {
       statut = 206;
     }
     const h = {
-      'Content-Type': 'application/octet-stream', 'Content-Disposition': disposition(f.name),
+      'Content-Type': 'application/octet-stream', 'Content-Disposition': disposition(f.name.split('/').pop()),
       'Accept-Ranges': 'bytes', 'Content-Length': f.size ? fin - debut + 1 : 0, 'Cache-Control': 'no-store',
     };
     if (statut === 206) h['Content-Range'] = `bytes ${debut}-${fin}/${f.size}`;

@@ -29,7 +29,7 @@ const api = (methode, chemin, corps, brut) => req(chemin, {
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 async function envoyer(fichiers, options = {}) {
-  let r = await api('POST', '/api/envois', { titre: options.titre || 'Test', message: 'Bonjour <b>client</b>', jours: 7, motDePasse: options.mdp || '' });
+  let r = await api('POST', '/api/envois', { titre: options.titre ?? 'Test', message: 'Bonjour <b>client</b>', jours: 7, motDePasse: options.mdp || '' });
   assert.strictEqual(r.status, 201);
   const { id } = await r.json();
   for (const f of fichiers) {
@@ -101,7 +101,7 @@ test('envoi par morceaux, reprise après décalage erroné', async () => {
   principal = { id, ...(await r.json()) };
   assert.strictEqual(principal.lien, `${BASE}/d/${id}`);
   const e = await stock.lire(id);
-  assert.strictEqual(e.fichiers[0].name, 'passwd vidéo.mp4', 'chemin retiré du nom');
+  assert.strictEqual(e.fichiers[0].name, 'etc/passwd vidéo.mp4', '« .. » retirés du chemin');
   assert.ok(fs.existsSync(path.join(dossier, 'envois', id, 'f', '0')));
 });
 
@@ -137,7 +137,27 @@ test('archive ZIP valide, taille annoncée exacte', async () => {
 import zipfile,sys,hashlib
 z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None
 print("|".join(i.filename+":"+hashlib.sha256(z.read(i)).hexdigest() for i in z.infolist()))`, f]).toString().trim();
-  assert.strictEqual(verif, `passwd vidéo.mp4:${sha(gros)}|vidéo.mp4:${sha(petit)}`);
+  assert.strictEqual(verif, `etc/passwd vidéo.mp4:${sha(gros)}|vidéo.mp4:${sha(petit)}`);
+});
+
+test('dossier glissé : arborescence conservée dans le ZIP', async () => {
+  const e = await envoyer([
+    { nom: 'Rushes/Jour 1/A001.mov', data: Buffer.from('a1') },
+    { nom: 'Rushes/Jour 2/B001.mov', data: Buffer.from('b1') },
+    { nom: 'Rushes/../../../evil.txt', data: Buffer.from('x') },
+  ], { titre: '' });
+  const noms = (await stock.lire(e.id)).fichiers.map((f) => f.name);
+  assert.deepStrictEqual(noms, ['Rushes/Jour 1/A001.mov', 'Rushes/Jour 2/B001.mov', 'Rushes/evil.txt']);
+  const page = await (await req(`/d/${e.id}`)).text();
+  assert.match(page, /<span class="dossier">Rushes\/Jour 1\/<\/span>A001\.mov/);
+  let r = await req(`/d/${e.id}/f/0`);
+  assert.match(r.headers.get('content-disposition'), /filename="A001\.mov"/);
+  r = await req(`/d/${e.id}/zip`);
+  assert.match(r.headers.get('content-disposition'), /filename="Rushes\.zip"/);
+  const f = path.join(dossier, 'dossier.zip');
+  fs.writeFileSync(f, Buffer.from(await r.arrayBuffer()));
+  const liste = execFileSync('python3', ['-I', '-c', 'import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print("|".join(z.namelist()))', f]).toString().trim();
+  assert.strictEqual(liste, 'Rushes/Jour 1/A001.mov|Rushes/Jour 2/B001.mov|Rushes/evil.txt');
 });
 
 test('envoi protégé par mot de passe', async () => {

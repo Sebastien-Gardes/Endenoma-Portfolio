@@ -3,7 +3,7 @@
   'use strict';
   var MORCEAU = 8 * 1024 * 1024;   // 8 Mo par requête
   var $ = function (id) { return document.getElementById(id); };
-  var zone = $('zone'), choix = $('choix'), liste = $('liste'), bouton = $('envoyer');
+  var zone = $('zone'), choix = $('choix'), choixDossier = $('choix-dossier'), liste = $('liste'), bouton = $('envoyer');
   var etat = $('etat'), barre = $('barre').firstElementChild, max = Number($('envoi').dataset.max);
   var fichiers = [], enCours = false;
 
@@ -21,12 +21,17 @@
   }
   function texte(el, t) { el.textContent = t; return el; }
   function total() { return fichiers.reduce(function (s, f) { return s + f.size; }, 0); }
+  /* Nom envoyé : chemin dans le dossier glissé, sinon nom du fichier. */
+  function nomDe(f) { return f.chemin || f.webkitRelativePath || f.name; }
+  /* Fichiers système à ne pas envoyer (.DS_Store, Thumbs.db…). */
+  function ignore(nom) { return /^\./.test(nom) || /^(Thumbs\.db|desktop\.ini|Icon\r)$/i.test(nom); }
 
   function afficher() {
     liste.innerHTML = '';
-    fichiers.forEach(function (f, i) {
+    var MAX_LIGNES = 200;
+    fichiers.slice(0, MAX_LIGNES).forEach(function (f, i) {
       var li = document.createElement('li');
-      li.appendChild(texte(document.createElement('span'), f.name)).className = 'nom';
+      li.appendChild(texte(document.createElement('span'), nomDe(f))).className = 'nom';
       li.appendChild(texte(document.createElement('span'), poids(f.size))).className = 'poids';
       if (!enCours) {
         var x = texte(document.createElement('button'), 'Retirer');
@@ -36,6 +41,10 @@
       }
       liste.appendChild(li);
     });
+    if (fichiers.length > MAX_LIGNES) {
+      var plus = texte(document.createElement('li'), '… et ' + (fichiers.length - MAX_LIGNES) + ' autres fichiers');
+      plus.className = 'discret'; liste.appendChild(plus);
+    }
     var t = total();
     bouton.disabled = enCours || !fichiers.length || t > max;
     if (!enCours) {
@@ -43,14 +52,59 @@
       texte(etat, fichiers.length ? (fichiers.length + ' fichier' + (fichiers.length > 1 ? 's' : '') + ' · ' + poids(t) + (t > max ? ' — dépasse la limite de ' + poids(max) : '')) : '');
     }
   }
-  function ajouter(liste) { for (var i = 0; i < liste.length; i++) fichiers.push(liste[i]); afficher(); }
+  function ajouter(liste) {
+    for (var i = 0; i < liste.length; i++) {
+      var f = liste[i];
+      if (!ignore(f.name)) fichiers.push(f);
+    }
+    afficher();
+  }
 
-  zone.addEventListener('click', function () { if (!enCours) choix.click(); });
+  /* Parcourt un dossier glissé, sous-dossiers compris, en gardant le chemin
+     relatif de chaque fichier (« Rushes/Jour 1/A001.mov »). */
+  function lireEntree(entree, chemin, sortie) {
+    return new Promise(function (ok) {
+      if (ignore(entree.name)) return ok();
+      if (entree.isFile) {
+        entree.file(function (f) { f.chemin = chemin + entree.name; sortie.push(f); ok(); }, function () { ok(); });
+      } else if (entree.isDirectory) {
+        var lecteur = entree.createReader(), enfants = [];
+        (function lot() {
+          // readEntries rend les éléments par paquets : on relit jusqu'au paquet vide
+          lecteur.readEntries(function (paquet) {
+            if (!paquet.length) {
+              Promise.all(enfants.map(function (c) { return lireEntree(c, chemin + entree.name + '/', sortie); })).then(ok);
+            } else { enfants = enfants.concat([].slice.call(paquet)); lot(); }
+          }, function () { ok(); });
+        })();
+      } else ok();
+    });
+  }
+
+  zone.addEventListener('click', function (e) {
+    if (enCours) return;
+    if (e.target && e.target.id === 'btn-dossier') { e.stopPropagation(); choixDossier.click(); return; }
+    choix.click();
+  });
+  choixDossier.addEventListener('change', function () { ajouter(choixDossier.files); choixDossier.value = ''; });
   zone.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && !enCours) { e.preventDefault(); choix.click(); } });
   choix.addEventListener('change', function () { ajouter(choix.files); choix.value = ''; });
   ['dragenter', 'dragover'].forEach(function (t) { zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.add('survol'); }); });
   ['dragleave', 'drop'].forEach(function (t) { zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.remove('survol'); }); });
-  zone.addEventListener('drop', function (e) { if (!enCours && e.dataTransfer) ajouter(e.dataTransfer.files); });
+  zone.addEventListener('drop', function (e) {
+    if (enCours || !e.dataTransfer) return;
+    var items = e.dataTransfer.items;
+    // Les entrées doivent être lues pendant l'événement : on les récupère d'abord.
+    var entrees = items && items.length && items[0].webkitGetAsEntry
+      ? [].slice.call(items).map(function (it) { return it.webkitGetAsEntry(); }).filter(Boolean) : null;
+    if (!entrees || !entrees.some(function (x) { return x.isDirectory; })) { ajouter(e.dataTransfer.files); return; }
+    texte(etat, 'Lecture des dossiers…');
+    var trouves = [];
+    Promise.all(entrees.map(function (x) { return lireEntree(x, '', trouves); })).then(function () {
+      trouves.forEach(function (f) { fichiers.push(f); });
+      afficher();
+    });
+  });
 
   function api(methode, url, corps, brut) {
     return fetch(url, {
@@ -106,7 +160,7 @@
         var chaine = Promise.resolve();
         fichiers.forEach(function (f) {
           chaine = chaine.then(function () {
-            return api('POST', '/api/envois/' + id + '/fichiers', { nom: f.name, taille: f.size }).then(function (r) {
+            return api('POST', '/api/envois/' + id + '/fichiers', { nom: nomDe(f), taille: f.size }).then(function (r) {
               if (r.statut !== 201) throw new Error(r.corps.erreur || 'fichier refusé');
               courant = function () { avance(); };
               return envoyerFichier(id, r.corps.id, f, courant).then(function () { dejaFini += f.size; courant = null; avance(); });
