@@ -16,6 +16,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { Stockage, verifier, ID_RE } = require('./lib/stockage');
 const { tailleArchive, ecrireArchive } = require('./lib/zip');
+const N = require('./lib/notifications');
 const P = require('./lib/pages');
 
 const C = {
@@ -157,6 +158,11 @@ function disposition(nom) {
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(nom)}`;
 }
 
+/* Relit l'envoi (compteur à jour) puis prévient : e-mail + CRM. */
+function notifierTelechargement(id, quoi) {
+  setTimeout(() => stock.lire(id).then((e) => { if (e) N.telechargement(e, quoi, lienDe(e.id)); }).catch(() => {}), 300);
+}
+
 function compterTelechargement(id) {
   stock.modifier(id, (e) => { e.telechargements++; e.dernierTelechargement = Date.now(); }).catch(() => {});
 }
@@ -220,7 +226,8 @@ async function router(req, res) {
       const liste = (await stock.tous()).filter((e) => e.etat === 'pret').map((e) => ({
         id: e.id, titre: e.titre, lien: lienDe(e.id), expireLe: e.expireLe, creeLe: e.creeLe,
         taille: e.fichiers.reduce((s, f) => s + f.size, 0), nb: e.fichiers.length,
-        telechargements: e.telechargements, protege: !!e.motDePasse,
+        telechargements: e.telechargements, dernierTelechargement: e.dernierTelechargement, protege: !!e.motDePasse,
+        client: e.client || '', reference: e.reference || '',
         noms: e.fichiers.slice(0, 3).map((f) => f.name),
       }));
       return json(res, 200, liste);
@@ -228,7 +235,7 @@ async function router(req, res) {
     if (m === 'POST' && seg.length === 2) {
       const b = await lireJSON(req);
       const jours = Math.min(C.joursMax, Math.max(1, Math.round(Number(b.jours) || C.joursDefaut)));
-      const e = await stock.creer({ titre: b.titre, message: b.message, jours, motDePasse: b.motDePasse ? String(b.motDePasse).slice(0, 200) : '' });
+      const e = await stock.creer({ titre: b.titre, message: b.message, jours, motDePasse: b.motDePasse ? String(b.motDePasse).slice(0, 200) : '', client: b.client, reference: b.reference });
       return json(res, 201, { id: e.id });
     }
     if (m === 'POST' && seg.length === 4 && seg[3] === 'fichiers') {
@@ -248,6 +255,7 @@ async function router(req, res) {
     }
     if (m === 'POST' && seg.length === 4 && seg[3] === 'finaliser') {
       const e = await stock.finaliser(id);
+      N.envoiPret(e, lienDe(e.id));
       return json(res, 200, { lien: lienDe(e.id), expireLe: e.expireLe });
     }
     if (m === 'DELETE' && seg.length === 3) {
@@ -288,6 +296,7 @@ async function router(req, res) {
       });
       if (m === 'HEAD') return res.end();
       compterTelechargement(e.id);
+      res.on('finish', () => notifierTelechargement(e.id, 'zip'));   // seulement si l'archive est partie en entier
       try { await ecrireArchive(e.fichiers, (f) => stock.cheminFichier(e.id, f.id), res); res.end(); } catch { res.destroy(); }
       return;
     }
@@ -315,6 +324,8 @@ async function router(req, res) {
     if (debut === 0) compterTelechargement(e.id);
     const flux = fs.createReadStream(chemin, { start: debut, end: fin, highWaterMark: 1 << 20 });
     flux.on('error', () => res.destroy());
+    // Notification quand le fichier est arrivé en entier (y compris la fin d'un téléchargement repris).
+    if (fin === f.size - 1) res.on('finish', () => notifierTelechargement(e.id, f.name));
     return flux.pipe(res);
   }
 
