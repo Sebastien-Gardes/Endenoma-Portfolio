@@ -225,7 +225,7 @@
       texte(etat, poids(envoye) + ' / ' + poids(t) + ' · ' + poids(vitesse) + '/s' + (envoye < t ? ' · encore ' + duree((t - envoye) / vitesse) : ''));
     }
     var id;
-    api('POST', '/api/envois', { titre: $('titre').value, message: $('message').value, jours: $('jours').value, motDePasse: $('mdp').value })
+    api('POST', '/api/envois', { titre: $('titre').value, message: $('message').value, jours: $('jours').value, motDePasse: $('mdp').value, client: $('client').value, reference: $('reference').value })
       .then(function (r) {
         if (r.statut !== 201) throw new Error(r.corps.erreur || 'création impossible');
         id = r.corps.id;
@@ -288,7 +288,7 @@
 
   $('nouveau').addEventListener('click', function () {
     fichiers = []; enCours = false;
-    ['titre', 'message', 'mdp'].forEach(function (k) { $(k).value = ''; });
+    ['titre', 'message', 'mdp', 'client', 'reference'].forEach(function (k) { $(k).value = ''; });
     $('resultat').classList.add('cache'); $('nouveau').classList.add('cache'); bouton.classList.remove('cache');
     barre.style.width = '0'; afficher();
   });
@@ -313,12 +313,16 @@
         var nom = document.createElement('td');
         nom.appendChild(texte(document.createElement('strong'), e.titre || e.noms[0] || e.id));
         nom.appendChild(document.createElement('br'));
-        nom.appendChild(texte(document.createElement('span'), e.nb + ' fichier' + (e.nb > 1 ? 's' : '') + (e.protege ? ' · protégé' : ''))).className = 'discret';
+        nom.appendChild(texte(document.createElement('span'), (e.client ? e.client + (e.reference ? ' (' + e.reference + ')' : '') + ' · ' : '') + e.nb + ' fichier' + (e.nb > 1 ? 's' : '') + (e.protege ? ' · protégé' : ''))).className = 'discret';
         tr.appendChild(nom);
         tr.appendChild(texte(document.createElement('td'), poids(e.taille)));
         tr.appendChild(texte(document.createElement('td'), new Date(e.expireLe).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })));
         var dl = document.createElement('td');
         dl.appendChild(texte(document.createElement('span'), e.telechargements ? String(e.telechargements) : 'Non')).className = 'puce ' + (e.telechargements ? 'puce-ok' : 'puce-att');
+        if (e.dernierTelechargement) {
+          dl.appendChild(document.createElement('br'));
+          dl.appendChild(texte(document.createElement('span'), 'le ' + new Date(e.dernierTelechargement).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' à ' + new Date(e.dernierTelechargement).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))).className = 'discret';
+        }
         tr.appendChild(dl);
         var act = document.createElement('td');
         var c = texte(document.createElement('button'), 'Copier le lien'); c.className = 'btn btn-sec btn-mini';

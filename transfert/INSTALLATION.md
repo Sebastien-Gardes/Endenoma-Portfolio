@@ -98,3 +98,32 @@ bash /opt/endenoma-transfert/deploy/mettre-a-jour.sh
   abandonnés en cours d'envoi depuis plus de 24 h.
 - Sauvegarde : inutile, les fichiers sont temporaires par nature.
 - Tests (sur une copie du code) : `npm test`.
+
+## Notifications de téléchargement (e-mail + CRM)
+
+### E-mail
+Dans `/etc/endenoma-transfert.env`, renseigner `SMTP_HOTE`, `SMTP_PORT`, `SMTP_UTILISATEUR`, `SMTP_MDP` et `NOTIF_EMAIL` (voir `deploy/config.env.exemple`), puis `systemctl restart endenoma-transfert`.
+
+Avec Gmail : `smtp.gmail.com`, port `465`, l'adresse Gmail comme utilisateur et un **mot de passe d'application** (Compte Google › Sécurité › Validation en deux étapes › Mots de passe des applications). Ce mot de passe se tape uniquement sur le serveur, jamais dans une conversation.
+
+Au plus un e-mail par envoi toutes les `NOTIF_INTERVALLE_MIN` minutes (15 par défaut).
+
+### Webhook vers le CRM / la facturation
+`WEBHOOK_URL` reçoit un `POST` JSON ; si `WEBHOOK_SECRET` est défini, l'en-tête `X-Transfert-Signature: sha256=<hex>` contient le HMAC-SHA256 du corps brut avec ce secret (à vérifier côté CRM en temps constant).
+
+Événement à la création d'un lien :
+```json
+{ "evenement": "envoi_pret", "date": "2026-12-02T10:00:00.000Z",
+  "envoi": { "id": "Ab3dE5gH7j", "titre": "", "client": "Maison Dupont", "reference": "D-2026-014",
+             "lien": "https://transfert.endenoma.studio/d/Ab3dE5gH7j", "nb_fichiers": 12,
+             "taille": 1610612736, "expire_le": "2026-12-09T10:00:00.000Z" } }
+```
+Événement à chaque téléchargement terminé (ZIP complet, ou fichier reçu jusqu'au dernier octet) :
+```json
+{ "evenement": "telechargement", "date": "2026-12-03T08:12:00.000Z",
+  "envoi": { "...": "comme ci-dessus" },
+  "contenu": "tout (zip)", "telechargements": 1 }
+```
+`contenu` vaut `tout (zip)` ou le chemin du fichier (`Livraison finale/01 Montage/final.mp4`). Les champs `client` et `reference` sont ceux saisis dans le formulaire d'envoi : c'est par eux que le CRM retrouve le client et l'étape « livrables ».
+
+Une notification qui échoue est seulement écrite dans le journal (`journalctl -u endenoma-transfert`) ; le téléchargement n'est jamais bloqué.
