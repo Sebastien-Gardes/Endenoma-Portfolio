@@ -225,6 +225,90 @@
     bouger(e.clientY - r.top < r.height / 2 ? -1 : 1);
   });
 
+
+  /* ── Musique chiptune (synthétisée par le navigateur, aucun fichier) ──
+     Coupée par défaut ; l'icône haut-parleur l'active. 140 BPM, la mineur :
+     arpèges rapides, basse, petite batterie, et une mélodie un tour sur deux. */
+  var Musique = (function () {
+    var ac = null, maitre = null, bruit = null, minuterie = null, pas = 0, prochainTemps = 0;
+    var DOUBLE = 60 / 140 / 4;   // durée d'une double croche
+    var ACCORDS = [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]];   // Am F C G
+    var ARPEGE = [0, 1, 2, 3, 4, 5, 4, 3, 0, 1, 2, 3, 4, 5, 4, 3];
+    var MELODIE = [
+      [76, 0, 0, 74, 0, 0, 72, 0, 74, 0, 76, 0, 0, 0, 0, 0],
+      [72, 0, 0, 74, 0, 0, 76, 0, 77, 0, 76, 0, 74, 0, 0, 0],
+      [76, 0, 0, 79, 0, 0, 76, 0, 74, 0, 72, 0, 0, 0, 0, 0],
+      [74, 0, 0, 71, 0, 0, 74, 0, 76, 0, 74, 0, 71, 0, 0, 0],
+    ];
+    var hz = function (n) { return 440 * Math.pow(2, (n - 69) / 12); };
+
+    function note(t, freq, duree, type, vol, filtre) {
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
+      var sortie = g;
+      if (filtre) { var f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = filtre; g.connect(f); sortie = f; }
+      o.connect(g); sortie.connect(maitre);
+      o.start(t); o.stop(t + duree + 0.02);
+    }
+    function grosseCaisse(t) {
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+      g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+      o.connect(g); g.connect(maitre); o.start(t); o.stop(t + 0.16);
+    }
+    function souffle(t, duree, vol, type, freq) {
+      var s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      s.buffer = bruit; f.type = type; f.frequency.value = freq;
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
+      s.connect(f); f.connect(g); g.connect(maitre); s.start(t); s.stop(t + duree + 0.02);
+    }
+    function jouerPas(i, t) {
+      var mesure = Math.floor(i / 16) % 4, k = i % 16, tour = Math.floor(i / 64);
+      var a = ACCORDS[mesure], tons = [a[0], a[1], a[2], a[0] + 12, a[1] + 12, a[2] + 12];
+      note(t, hz(tons[ARPEGE[k]] + 12), DOUBLE * 0.9, 'square', 0.045);                 // arpège
+      if (k % 2 === 0) note(t, hz(a[0] - (k % 4 ? 12 : 24)), DOUBLE * 1.8, 'triangle', 0.22);   // basse
+      if (k === 0 || k === 8 || (k === 14 && mesure === 3)) grosseCaisse(t);
+      if (k === 4 || k === 12) souffle(t, 0.12, 0.18, 'bandpass', 1800);                  // caisse claire
+      if (k % 2 === 1) souffle(t, 0.04, 0.06, 'highpass', 7000);                          // charleston
+      if (tour % 2 === 1) {                                                                // mélodie un tour sur deux
+        var m = MELODIE[mesure][k];
+        if (m) { var n = 1; while (k + n < 16 && !MELODIE[mesure][k + n] && n < 3) n++; note(t, hz(m), DOUBLE * n * 0.95, 'square', 0.07, 2600); }
+      }
+    }
+    function planifier() {
+      while (prochainTemps < ac.currentTime + 0.12) { jouerPas(pas, prochainTemps); pas++; prochainTemps += DOUBLE; }
+    }
+    return {
+      demarrer: function () {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return false;
+        if (!ac) {
+          ac = new AC();
+          maitre = ac.createGain(); maitre.gain.value = 0.35; maitre.connect(ac.destination);
+          bruit = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+          var d = bruit.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        }
+        ac.resume();
+        pas = 0; prochainTemps = ac.currentTime + 0.05;
+        clearInterval(minuterie); minuterie = setInterval(planifier, 25);
+        return true;
+      },
+      arreter: function () {
+        clearInterval(minuterie); minuterie = null;
+        if (ac) ac.suspend();
+      },
+    };
+  })();
+  var boutonSon = document.getElementById('jeu-son');
+  function son(actif) {
+    boutonSon.setAttribute('aria-pressed', String(actif));
+    boutonSon.setAttribute('aria-label', actif ? 'Couper la musique' : 'Activer la musique');
+    if (actif) { if (!Musique.demarrer()) son(false); } else Musique.arreter();
+  }
+  boutonSon.addEventListener('click', function () { son(boutonSon.getAttribute('aria-pressed') !== 'true'); });
+
   /* ── Ouverture / fermeture ── */
   function ouvrir() {
     jeu.classList.remove('cache');
@@ -235,7 +319,7 @@
     if (calme) { dessiner(0); return; }
     if (!actif) { actif = true; avant = 0; requestAnimationFrame(boucle); }
   }
-  function fermer() { actif = false; jeu.classList.add('cache'); }
+  function fermer() { actif = false; son(false); jeu.classList.add('cache'); }   // la musique se coupe toujours en sortant
   document.getElementById('jeu-fermer').addEventListener('click', fermer);
   jeu.addEventListener('click', function (e) { if (e.target === jeu) fermer(); });
 

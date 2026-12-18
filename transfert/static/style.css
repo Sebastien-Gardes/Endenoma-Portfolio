@@ -106,6 +106,15 @@ td .btn{margin:2px 0;}
 .jeu-infos{display:flex;justify-content:space-between;gap:12px;margin:12px 0 4px;font-family:var(--titre);font-size:18px;letter-spacing:.1em;}
 #jeu-mode{color:var(--green);}
 #jeu-score{color:var(--mg);}
+.jeu-infos{align-items:center;}
+.btn-son{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border-radius:12px;cursor:pointer;
+  background:rgba(255,255,255,.06);border:1px solid var(--bord);color:var(--muted);transition:color .2s,border-color .2s,background .2s,box-shadow .2s;}
+.btn-son svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;}
+.btn-son:hover{color:#fff;border-color:var(--mg);}
+.btn-son[aria-pressed="true"]{color:var(--mg);border-color:var(--mg);background:rgba(250,6,242,.14);box-shadow:0 0 18px rgba(250,6,242,.3);}
+.btn-son .son-on,.btn-son[aria-pressed="true"] .son-off{display:none;}
+.btn-son[aria-pressed="true"] .son-on{display:block;}
+.btn-son:focus-visible{outline:3px solid var(--mg);outline-offset:3px;}
 @media(max-width:640px){
   .haut{padding:18px 18px;}
   .verre{padding:22px 18px 20px;border-radius:18px;}
