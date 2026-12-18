@@ -174,7 +174,7 @@ function pageTelechargement(e) {
     <p class="surtitre">// Téléchargement lancé</p>
     <h2 id="jeu-titre">Tes fichiers sont <span>en route</span></h2>
     <canvas id="ecran" width="192" height="64" aria-label="Animation : un fichier fonce dans l'espace en esquivant astéroïdes, pizzas, chats et fromages"></canvas>
-    <div class="jeu-infos"><span id="jeu-mode">Pilote automatique</span><span id="jeu-score">0 objet esquivé</span></div>
+    <div class="jeu-infos"><span id="jeu-mode">Pilote automatique</span><button type="button" class="btn-son" id="jeu-son" aria-pressed="false" aria-label="Activer la musique" title="Musique"><svg class="son-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg><svg class="son-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19.5 5.5a9 9 0 0 1 0 13"/></svg></button><span id="jeu-score">0 objet esquivé</span></div>
     <p class="discret">Le téléchargement continue dans ton navigateur. Pour jouer en attendant : flèches ↑ ↓ ou touche le haut / le bas de l'écran.</p>
     <div class="actions"><button class="btn btn-sec btn-mini" type="button" id="jeu-fermer">Fermer</button></div>
   </div>
