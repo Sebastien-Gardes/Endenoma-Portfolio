@@ -131,6 +131,8 @@ function pageAdmin({ joursDefaut, joursMax, maxTotal }) {
   <input type="file" id="choix-dossier" webkitdirectory multiple class="cache">
   <ul class="fichiers" id="liste"></ul>
   <div class="grille">
+    <div><label for="client">Client (facultatif)</label><input id="client" maxlength="120" placeholder="Ex. Maison Dupont" autocomplete="off"></div>
+    <div><label for="reference">Référence devis / projet (facultatif)</label><input id="reference" maxlength="120" placeholder="Ex. D-2026-014" autocomplete="off"></div>
     <div class="large"><label for="titre">Titre (facultatif)</label><input id="titre" maxlength="120" placeholder="Ex. Montage final — Maison Dupont"></div>
     <div class="large"><label for="message">Message pour le client (facultatif)</label><textarea id="message" maxlength="2000" placeholder="Bonjour, voici les fichiers…"></textarea></div>
     <div><label for="jours">Disponible pendant</label><select id="jours">${options}</select></div>

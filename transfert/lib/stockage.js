@@ -98,7 +98,7 @@ class Stockage {
     }
   }
 
-  async creer({ titre, message, jours, motDePasse }) {
+  async creer({ titre, message, jours, motDePasse, client, reference }) {
     let id;
     do { id = nouvelId(); } while (fs.existsSync(path.join(this.racine, id)));
     await fsp.mkdir(path.join(this.racine, id, 'f'), { recursive: true, mode: 0o700 });
@@ -107,6 +107,8 @@ class Stockage {
       id,
       titre: String(titre || '').slice(0, 120),
       message: String(message || '').slice(0, 2000),
+      client: nomPropre(client || ''),        // pour retrouver le livrable dans le CRM
+      reference: nomPropre(reference || ''),
       jours,
       creeLe: maintenant,
       expireLe: null,          // fixé à la finalisation

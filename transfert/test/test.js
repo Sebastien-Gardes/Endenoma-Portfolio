@@ -29,7 +29,7 @@ const api = (methode, chemin, corps, brut) => req(chemin, {
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 async function envoyer(fichiers, options = {}) {
-  let r = await api('POST', '/api/envois', { titre: options.titre ?? 'Test', message: 'Bonjour <b>client</b>', jours: 7, motDePasse: options.mdp || '' });
+  let r = await api('POST', '/api/envois', { titre: options.titre ?? 'Test', message: 'Bonjour <b>client</b>', jours: 7, motDePasse: options.mdp || '', client: options.client, reference: options.reference });
   assert.strictEqual(r.status, 201);
   const { id } = await r.json();
   for (const f of fichiers) {
@@ -172,6 +172,81 @@ test('dossier glissé : arborescence conservée dans le ZIP', async () => {
   assert.ok(fs.statSync(path.join(sortie, 'Rushes', 'Jour 1')).isDirectory());
 });
 
+test('notifications : e-mail et webhook CRM au téléchargement', async () => {
+  const tls = require('tls');
+  const http = require('http');
+  // Faux serveur SMTP (TLS, certificat autosigné généré pour le test)
+  const cle = path.join(dossier, 'cle.pem'), cert = path.join(dossier, 'cert.pem');
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', cle, '-out', cert, '-days', '1', '-subj', '/CN=localhost'], { stdio: 'ignore' });
+  const mails = [];
+  const smtp = tls.createServer({ key: fs.readFileSync(cle), cert: fs.readFileSync(cert) }, (s) => {
+    let donnees = false, tampon = '', auth = '';
+    s.write('220 test\r\n');
+    s.on('data', (d) => {
+      tampon += d.toString();
+      if (donnees) {
+        if (tampon.endsWith('\r\n.\r\n')) { mails.push({ auth, brut: tampon }); donnees = false; tampon = ''; s.write('250 ok\r\n'); }
+        return;
+      }
+      let i;
+      while ((i = tampon.indexOf('\r\n')) >= 0) {
+        const l = tampon.slice(0, i); tampon = tampon.slice(i + 2);
+        if (l.startsWith('EHLO')) s.write('250-test\r\n250 AUTH PLAIN\r\n');
+        else if (l.startsWith('AUTH PLAIN')) { auth = Buffer.from(l.slice(11), 'base64').toString(); s.write('235 ok\r\n'); }
+        else if (l.startsWith('MAIL') || l.startsWith('RCPT')) s.write('250 ok\r\n');
+        else if (l === 'DATA') { donnees = true; s.write('354 go\r\n'); return; }
+        else if (l === 'QUIT') { s.end('221 bye\r\n'); }
+      }
+    });
+  });
+  // Faux CRM qui reçoit le webhook
+  const recus = [];
+  const crm = http.createServer((q, r) => {
+    let b = ''; q.on('data', (d) => { b += d; });
+    q.on('end', () => { recus.push({ corps: b, signature: q.headers['x-transfert-signature'] }); r.end('ok'); });
+  });
+  await new Promise((ok) => setTimeout(ok, 600));   // laisse passer les notifications des tests précédents
+  await new Promise((ok) => smtp.listen(0, '127.0.0.1', ok));
+  await new Promise((ok) => crm.listen(0, '127.0.0.1', ok));
+  Object.assign(process.env, {
+    SMTP_HOTE: '127.0.0.1', SMTP_PORT: String(smtp.address().port), SMTP_UTILISATEUR: 'studio@example.com', SMTP_MDP: 'secret-app',
+    NOTIF_EMAIL: 'moi@example.com', SMTP_TLS_NON_VERIFIE: '1',
+    WEBHOOK_URL: `http://127.0.0.1:${crm.address().port}/transfert`, WEBHOOK_SECRET: 'cle-crm',
+  });
+  try {
+    const e = await envoyer([{ nom: 'Livraison/a.mp4', data: Buffer.from('aaa') }, { nom: 'Livraison/b.jpg', data: Buffer.from('bb') }],
+      { titre: '', client: 'Maison Dupont', reference: 'D-2026-014' });
+    await new Promise((ok) => setTimeout(ok, 300));
+    assert.strictEqual(JSON.parse(recus[0].corps).evenement, 'envoi_pret');
+    // Téléchargement du ZIP puis d'un fichier : 2 webhooks, 1 seul e-mail (anti-rafale)
+    await (await req(`/d/${e.id}/zip`)).arrayBuffer();
+    await (await req(`/d/${e.id}/f/0`)).arrayBuffer();
+    await new Promise((ok) => setTimeout(ok, 1500));
+    const evts = recus.map((x) => JSON.parse(x.corps));
+    assert.deepStrictEqual(evts.map((x) => x.evenement), ['envoi_pret', 'telechargement', 'telechargement']);
+    assert.strictEqual(evts[1].envoi.client, 'Maison Dupont');
+    assert.strictEqual(evts[1].envoi.reference, 'D-2026-014');
+    assert.strictEqual(evts[1].contenu, 'tout (zip)');
+    assert.strictEqual(evts[2].contenu, 'Livraison/a.mp4');
+    assert.strictEqual(evts[2].telechargements, 2);
+    const attendu = 'sha256=' + crypto.createHmac('sha256', 'cle-crm').update(recus[1].corps).digest('hex');
+    assert.strictEqual(recus[1].signature, attendu, 'signature HMAC');
+    assert.strictEqual(mails.length, 1, 'un seul e-mail par envoi dans l’intervalle');
+    assert.strictEqual(mails[0].auth, '\0studio@example.com\0secret-app');
+    const corps = Buffer.from(mails[0].brut.split('\r\n\r\n')[1].replace(/\r\n\.\r\n$/, '').replace(/\r\n/g, ''), 'base64').toString();
+    assert.match(corps, /Client : Maison Dupont/);
+    assert.match(corps, /tous les fichiers \(ZIP\)/);
+    assert.match(mails[0].brut, /Subject: =\?UTF-8\?B\?/);
+    // L'historique de l'espace studio affiche client et date du dernier téléchargement
+    const h = (await (await api('GET', '/api/envois')).json()).find((x) => x.id === e.id);
+    assert.strictEqual(h.client, 'Maison Dupont');
+    assert.ok(h.dernierTelechargement > 0);
+  } finally {
+    for (const k of ['SMTP_HOTE', 'SMTP_PORT', 'SMTP_UTILISATEUR', 'SMTP_MDP', 'NOTIF_EMAIL', 'SMTP_TLS_NON_VERIFIE', 'WEBHOOK_URL', 'WEBHOOK_SECRET']) delete process.env[k];
+    smtp.close(); crm.close();
+  }
+});
+
 test('envoi protégé par mot de passe', async () => {
   const e = await envoyer([{ nom: 'secret.txt', data: Buffer.from('confidentiel') }], { mdp: 'abricot' });
   let t = await (await req(`/d/${e.id}`)).text();
@@ -222,7 +297,7 @@ test('historique et suppression', async () => {
 serveur.listen(PORT, '127.0.0.1', async () => {
   let echecs = 0;
   for (const [nom, fn] of tests) {
-    try { await fn(); console.log(`  ✓ ${nom}`); } catch (e) { echecs++; console.log(`  ✗ ${nom}\n    ${e.stack.split('\n').slice(0, 3).join('\n    ')}`); }
+    try { await fn(); console.log(`  ✓ ${nom}`); } catch (e) { echecs++; console.log(`  ✗ ${nom}\n    ${e.message.split('\n').slice(0, 8).join('\n    ') + '\n    ' + (e.stack.split('\n').find((l) => l.includes('test.js')) || '')}`); }
   }
   serveur.close();
   fs.rmSync(dossier, { recursive: true, force: true });
